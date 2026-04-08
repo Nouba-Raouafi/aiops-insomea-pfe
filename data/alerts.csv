@@ -1,0 +1,5 @@
+scenario,user,ip_address,workstation,hour_zscore,new_country,auth_downgrade,weekend_anomaly,login_volume_ratio,lateral_movement,failed_login_ratio,new_device,unknown_ip,ip_reputation,ip_blacklisted,simultaneous_ip,privilege_change,new_domain_group,malicious_process,anomaly_score,severity,ground_truth,is_anomaly
+B_critical_attack,nouba@insomea.com,185.234.72.19,UNKNOWN-RU-PC,12.35,1,1,0,11.06,11.06,26.09,1,1,0.95,1,1,1,1,1,0.885,CRITICAL,TRUE ANOMALY,True
+C_new_country,ahmed@insomea.com,92.184.64.12,WS-AHMED01,3.53,1,0,1,0.9,0.9,0.0,0,1,0.05,0,0,0,1,0,0.563,MEDIUM,normal,False
+D_lateral_movement,karim@insomea.com,10.0.1.301,WS-DC01,6.7,0,0,0,6.15,6.15,0.0,1,0,0.0,0,1,1,1,1,0.526,MEDIUM,TRUE ANOMALY,True
+E_vm_spike,sarra@insomea.com,104.218.63.72,UNKNOWN-SCRIPT,8.01,0,0,1,41.23,41.23,0.0,1,1,0.45,0,0,0,1,1,1.0,CRITICAL,TRUE ANOMALY,True

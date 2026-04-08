@@ -1,0 +1,6 @@
+user,avg_hour,std_hour,top_country,top_auth,avg_resources,std_resources,known_ips,avg_ip_reputation,known_workstations,top_workstation,normal_groups,avg_failed_logins,std_failed_logins,avg_logins_per_day,std_logins_per_day,weekend_rate,normal_processes
+ahmed@insomea.com,7.99,0.38,Tunisia,mfa,4.45,1.95,10.0.1.201|197.0.2.27|10.0.1.202|10.0.1.68|196.203.221,0.77,WS-AHMED01,WS-AHMED01,Users|IT,0.45,0.51,1.0,0.0,0.0,powershell.exe|vscode.exe|chrome.exe
+karim@insomea.com,7.44,0.7,Tunisia,mfa,6.5,1.47,10.0.1.301|10.0.1.302|196.203.194|10.0.1.226|196.203.40,0.59,WS-KARIM01,WS-KARIM01,Users|Network,0.59,0.5,1.0,0.0,0.0,wireshark.exe|chrome.exe|putty.exe
+lina@insomea.com,9.61,0.68,Tunisia,password,2.39,0.84,10.0.1.401|10.0.1.402|196.203.96|10.0.1.43|10.0.1.172|10.0.1.46|197.0.2.90|196.203.145|197.0.2.58,1.22,WS-LINA01,WS-LINA01,Users|HR,0.65,0.49,1.0,0.0,0.043,word.exe|outlook.exe|chrome.exe
+nouba@insomea.com,8.96,0.46,Tunisia,mfa,2.08,0.58,10.0.1.101|10.0.1.102|10.0.1.130|10.0.1.153|197.0.2.157,0.54,WS-NOUBA01,WS-NOUBA01,Users|Finance,0.46,0.51,1.0,0.0,0.083,excel.exe|outlook.exe|chrome.exe
+sarra@insomea.com,8.65,0.82,Tunisia,sso,1.14,0.35,10.0.1.502|10.0.1.501|10.0.1.225|10.0.1.117,0.0,WS-SARRA01,WS-SARRA01,Users|Management,0.45,0.51,1.0,0.0,0.0,chrome.exe|teams.exe|outlook.exe

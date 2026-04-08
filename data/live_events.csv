@@ -1,0 +1,6 @@
+timestamp,user,hour,country,auth_method,resources_accessed,ip_address,ip_reputation_score,ip_type,ip_blacklisted,workstation,domain_groups,process_name,privilege_changed,new_group_added,failed_logins,is_weekend,is_service_account,simultaneous_session,scenario
+2026-02-01T11:05:00,nouba@insomea.com,11.08,Tunisia,mfa,3,10.0.1.101,0,internal,False,WS-NOUBA01,"Finance,Users",chrome.exe,False,,0,False,False,False,A_late_login
+2026-02-01T03:17:00,nouba@insomea.com,3.28,Russia,password,23,185.234.72.19,95,C2,True,UNKNOWN-RU-PC,"Finance,Users,Domain Admins",svc_update.exe,True,Domain Admins,12,True,False,True,B_critical_attack
+2026-02-01T09:20:00,ahmed@insomea.com,9.33,France,mfa,4,92.184.64.12,5,clean,False,WS-AHMED01,"IT,Users",chrome.exe,False,,0,True,False,False,C_new_country
+2026-02-01T02:45:00,karim@insomea.com,2.75,Tunisia,mfa,40,10.0.1.301,0,internal,False,WS-DC01,"Network,Users,Domain Admins",mimikatz.exe,True,Domain Admins,0,False,False,True,D_lateral_movement
+2026-02-01T02:05:00,sarra@insomea.com,2.08,Tunisia,sso,47,104.218.63.72,45,vpn,False,UNKNOWN-SCRIPT,"Management,Users",az_deploy_bot.exe,False,,0,True,True,False,E_vm_spike

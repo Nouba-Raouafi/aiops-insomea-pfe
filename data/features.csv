@@ -1,0 +1,6 @@
+scenario,user,ip_address,workstation,hour_zscore,new_country,auth_downgrade,weekend_anomaly,login_volume_ratio,lateral_movement,failed_login_ratio,new_device,unknown_ip,ip_reputation,ip_blacklisted,simultaneous_ip,privilege_change,new_domain_group,malicious_process
+A_late_login,nouba@insomea.com,10.0.1.101,WS-NOUBA01,4.61,0,0,0,1.44,1.44,0.0,0,0,0.0,0,0,0,1,0
+B_critical_attack,nouba@insomea.com,185.234.72.19,UNKNOWN-RU-PC,12.35,1,1,0,11.06,11.06,26.09,1,1,0.95,1,1,1,1,1
+C_new_country,ahmed@insomea.com,92.184.64.12,WS-AHMED01,3.53,1,0,1,0.9,0.9,0.0,0,1,0.05,0,0,0,1,0
+D_lateral_movement,karim@insomea.com,10.0.1.301,WS-DC01,6.7,0,0,0,6.15,6.15,0.0,1,0,0.0,0,1,1,1,1
+E_vm_spike,sarra@insomea.com,104.218.63.72,UNKNOWN-SCRIPT,8.01,0,0,1,41.23,41.23,0.0,1,1,0.45,0,0,0,1,1
