@@ -1,0 +1,14 @@
+# Generated files — recreated by RUN_ALL.py
+data/
+models/
+charts/
+__pycache__/
+*.pyc
+*.pkl
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# VS Code
+.vscode/
