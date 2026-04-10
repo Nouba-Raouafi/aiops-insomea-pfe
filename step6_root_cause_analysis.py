@@ -4,10 +4,11 @@ Now includes IP reputation context and domain escalation analysis
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import json
 import os
 from datetime import datetime
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("data", exist_ok=True)
 

@@ -5,10 +5,11 @@ IP addresses · Domain signals · Realistic Insomea profiles
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import numpy as np
 import os, random
 from datetime import datetime, timedelta
+sys.stdout.reconfigure(encoding='utf-8')
 
 random.seed(42)
 np.random.seed(42)
