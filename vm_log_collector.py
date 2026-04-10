@@ -5,7 +5,7 @@ import datetime
 import pandas as pd
 import numpy as np
 from pathlib import Path
-import pickle
+import joblib
 
 # ─── CONFIGURATION ────────────────────────────────────────────────────────────
 VM_IP      = "192.168.56.101"
@@ -212,12 +212,12 @@ FEATURE_COLS = [
 def score_with_isolation_forest(features: dict) -> float:
     """Passe les features dans ton Isolation Forest existant."""
     try:
-        with open("models/aiops_agent.pkl", "rb") as f:
-            model = pickle.load(f)
+        model=joblib.load("models/aiops_agent.pkl") 
+            
 
         df = pd.DataFrame([features])[FEATURE_COLS]
 
-        raw_score  = model.score_samples(df)[0]
+        raw_score  = model.score_samples(df.values)[0]
         normalized = 1 - (raw_score - (-0.5)) / (0 - (-0.5))
         normalized = float(np.clip(normalized, 0, 1))
 

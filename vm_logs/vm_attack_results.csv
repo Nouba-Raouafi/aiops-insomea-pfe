@@ -1,0 +1,13 @@
+timestamp,user,hour_zscore,new_country,auth_downgrade,weekend_anomaly,login_volume_ratio,lateral_movement,failed_login_ratio,new_device,unknown_ip,ip_reputation,ip_blacklisted,simultaneous_ip,privilege_change,new_domain_group,malicious_process,anomaly_score,severity
+2026-04-10T19:19:35.848008,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:20:08.767159,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:20:40.917229,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:21:12.895764,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:21:44.879270,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:22:16.867786,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:22:48.817451,Administrator,5.0,0,0,0,0.0,0.0,0.0,0,0,0.0,0,0,0,0,0,1.0,🔴 CRITICAL
+2026-04-10T19:23:20.726641,Administrator,5.0,1,1,0,20.0,19.6,280.0,1,1,0.0,0,1,1,1,0,1.0,🔴 CRITICAL
+2026-04-10T19:24:08.897400,Administrator,5.0,1,1,0,20.0,19.6,280.0,1,1,0.0,0,1,1,1,0,1.0,🔴 CRITICAL
+2026-04-10T19:24:53.563757,Administrator,5.0,1,1,0,20.0,19.6,280.0,1,1,0.0,0,1,1,1,0,1.0,🔴 CRITICAL
+2026-04-10T19:25:38.295762,Administrator,5.0,1,1,0,20.0,19.6,280.0,1,1,0.0,0,1,1,1,0,1.0,🔴 CRITICAL
+2026-04-10T19:26:21.978464,Administrator,5.0,1,1,0,20.0,19.6,280.0,1,1,0.0,0,1,1,1,0,1.0,🔴 CRITICAL
