@@ -212,7 +212,7 @@ FEATURE_COLS = [
 def score_with_isolation_forest(features: dict) -> float:
     """Passe les features dans ton Isolation Forest existant."""
     try:
-        with open("isolation_forest_model.pkl", "rb") as f:
+        with open("models/aiops_agent.pkl", "rb") as f:
             model = pickle.load(f)
 
         df = pd.DataFrame([features])[FEATURE_COLS]
