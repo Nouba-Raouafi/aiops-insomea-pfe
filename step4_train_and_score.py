@@ -4,10 +4,11 @@ Now trains on 15 signals including IP and domain features
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import numpy as np
 import os, joblib
 from sklearn.ensemble import IsolationForest
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("models", exist_ok=True)
 os.makedirs("data", exist_ok=True)

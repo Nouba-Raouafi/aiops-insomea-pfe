@@ -4,11 +4,12 @@ Step 5 — Visualizations (UPGRADED v2)
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import numpy as np
 import os
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("charts", exist_ok=True)
 plt.style.use("dark_background")

@@ -1,0 +1,2 @@
+timestamp,user,hour_zscore,new_country,auth_downgrade,weekend_anomaly,login_volume_ratio,lateral_movement,failed_login_ratio,new_device,unknown_ip,ip_reputation,ip_blacklisted,simultaneous_ip,privilege_change,new_domain_group,malicious_process,anomaly_score,severity
+2026-04-10T21:05:49.944487,Administrator,6.0,1,1,0,20.0,19.6,280.0,1,1,0.0,0,1,1,1,0,1.0,🔴 CRITICAL

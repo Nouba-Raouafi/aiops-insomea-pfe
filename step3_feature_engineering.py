@@ -4,9 +4,10 @@ Step 3 — Feature Engineering (UPGRADED v2)
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import numpy as np
 import os
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("data", exist_ok=True)
 
