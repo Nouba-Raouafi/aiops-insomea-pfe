@@ -5,13 +5,13 @@ IP addresses · Domain signals · Realistic Insomea profiles
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import numpy as np
-import os, random
+import os, random, argparse
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+sys.stdout.reconfigure(encoding='utf-8')
 
-random.seed(42)
-np.random.seed(42)
 os.makedirs("data", exist_ok=True)
 
 # ─── 25 Employees ─────────────────────────────────────────────────────────────
@@ -121,42 +121,86 @@ def generate_baseline(days=60):
                 })
     return pd.DataFrame(records)
 
-def make_event(scenario, user, hour, country, auth, resources, ip, ip_score, ip_type,
-               ip_blk, ws, groups, process, priv, new_grp, failed, wknd, svc, sim, oh, om):
-    t = datetime(2026,2,1) + timedelta(hours=oh, minutes=om)
-    u = USERS.get(user,{})
-    return {
-        "timestamp":t.isoformat(),"user":user,
-        "department":u.get("dept","Unknown"),"role":u.get("role","Unknown"),
-        "hour":hour,"country":country,"auth_method":auth,"resources_accessed":resources,
-        "ip_address":ip,"ip_reputation_score":ip_score,"ip_type":ip_type,"ip_blacklisted":ip_blk,
-        "workstation":ws,"domain_groups":groups,"process_name":process,
-        "privilege_changed":priv,"new_group_added":new_grp,"failed_logins":failed,
-        "is_weekend":wknd,"is_service_account":svc,"simultaneous_session":sim,"scenario":scenario
-    }
+@dataclass
+class LiveEvent:
+    scenario:     str
+    user:         str
+    hour:         float
+    country:      str
+    auth:         str
+    resources:    int
+    ip:           str
+    ip_score:     int
+    ip_type:      str
+    ip_blk:       bool
+    ws:           str
+    groups:       str
+    process:      str
+    priv:         bool
+    new_grp:      str
+    failed:       int
+    wknd:         bool
+    svc:          bool
+    sim:          bool
+    offset_hour:  int
+    offset_min:   int
+
+    def to_record(self) -> dict:
+        t = datetime(2026, 2, 1) + timedelta(hours=self.offset_hour, minutes=self.offset_min)
+        u = USERS.get(self.user, {})
+        return {
+            "timestamp":            t.isoformat(),
+            "user":                 self.user,
+            "department":           u.get("dept", "Unknown"),
+            "role":                 u.get("role", "Unknown"),
+            "hour":                 self.hour,
+            "country":              self.country,
+            "auth_method":          self.auth,
+            "resources_accessed":   self.resources,
+            "ip_address":           self.ip,
+            "ip_reputation_score":  self.ip_score,
+            "ip_type":              self.ip_type,
+            "ip_blacklisted":       self.ip_blk,
+            "workstation":          self.ws,
+            "domain_groups":        self.groups,
+            "process_name":         self.process,
+            "privilege_changed":    self.priv,
+            "new_group_added":      self.new_grp,
+            "failed_logins":        self.failed,
+            "is_weekend":           self.wknd,
+            "is_service_account":   self.svc,
+            "simultaneous_session": self.sim,
+            "scenario":             self.scenario,
+        }
 
 def generate_live_events():
-    E = make_event
-    return pd.DataFrame([
+    events = [
         # Normal
-        E("A_late_login",          "nouba.raouafi@insomea.com",   11.08,"Tunisia","mfa",    3, "10.0.2.101",  0,"internal",False,"WS-FIN-NOUBA",         "Finance,Users",              "excel.exe",       False,"",          0,False,False,False, 11,5),
-        E("B_business_trip",       "ahmed.ben.ali@insomea.com",    8.30,"France", "mfa",    7, "92.184.64.12",5,"clean",   False,"WS-IT-AHMED",           "IT,Domain Admins,Users",     "powershell.exe",  False,"",          0,False,False,False,  8,18),
+        LiveEvent(scenario="A_late_login",       user="nouba.raouafi@insomea.com",    hour=11.08, country="Tunisia",     auth="mfa",      resources=3,  ip="10.0.2.101",     ip_score=0,  ip_type="internal", ip_blk=False, ws="WS-FIN-NOUBA",    groups="Finance,Users",                                          process="excel.exe",        priv=False, new_grp="",              failed=0,  wknd=False, svc=False, sim=False, offset_hour=11, offset_min=5),
+        LiveEvent(scenario="B_business_trip",     user="ahmed.ben.ali@insomea.com",    hour=8.30,  country="France",      auth="mfa",      resources=7,  ip="92.184.64.12",   ip_score=5,  ip_type="clean",    ip_blk=False, ws="WS-IT-AHMED",     groups="IT,Domain Admins,Users",                                 process="powershell.exe",   priv=False, new_grp="",              failed=0,  wknd=False, svc=False, sim=False, offset_hour=8,  offset_min=18),
         # Attacks
-        E("C_credential_theft",    "nouba.raouafi@insomea.com",    3.28,"Russia", "password",23,"185.234.72.19",95,"C2",  True, "UNKNOWN-RU-PC",          "Finance,Users,Domain Admins","svc_update.exe",  True, "Domain Admins",12,True, False,True,  3,17),
-        E("D_vm_spike",            "sarra.belhaj@insomea.com",     2.08,"Tunisia","sso",    47,"104.218.63.72",45,"vpn",  False,"UNKNOWN-SCRIPT",          "Management,Executive,Users", "az_deploy_bot.exe",False,"",          0,True, True, False,  2,5),
-        E("E_lateral_movement",    "karim.mansour@insomea.com",    2.75,"Tunisia","mfa",    40,"10.0.1.301",  0,"internal",False,"WS-DC01",               "IT,Network,Users,Domain Admins","mimikatz.exe", True, "Domain Admins",0,False,False,True,  2,45),
-        E("F_insider_threat",      "ines.hamdi@insomea.com",      22.30,"Tunisia","mfa",    18,"10.0.2.111",  0,"internal",False,"WS-FIN-INES",           "Finance,Users",              "sage.exe",        False,"",          0,False,False,False, 22,18),
-        E("G_ceo_compromise",      "tarek.nasri@insomea.com",      4.15,"UAE",    "password",15,"185.220.101.45",50,"vpn",False,"UNKNOWN-UAE-PC",          "Management,Executive,Users,Domain Admins","cmd.exe",True,"Domain Admins",8,True,False,True, 4,9),
-        E("H_data_exfil",          "bilel.trabelsi@insomea.com",  23.45,"Tunisia","mfa",    35,"10.0.4.121",  0,"internal",False,"WS-HR-BILEL",           "HR,Payroll,Users",           "sage.exe",        False,"",          0,True, False,False, 23,27),
-        E("I_account_sharing",     "omar.ben.youssef@insomea.com",14.20,"Tunisia","sso",     5,"10.0.5.103",  0,"internal",False,"WS-SAL-OMAR2",          "Sales,Users",                "salesforce.exe",  False,"",          0,False,False,True, 14,12),
-        E("J_ransomware",          "yassine.tlili@insomea.com",    1.30,"Netherlands","mfa",60,"45.77.65.211",88,"exfil", True, "UNKNOWN-NL-PC",          "IT,DevOps,Users,Domain Admins,Enterprise Admins","encrypt_all.exe",True,"Enterprise Admins",5,True,False,True, 1,18),
-    ])
+        LiveEvent(scenario="C_credential_theft",  user="nouba.raouafi@insomea.com",    hour=3.28,  country="Russia",      auth="password", resources=23, ip="185.234.72.19",  ip_score=95, ip_type="C2",       ip_blk=True,  ws="UNKNOWN-RU-PC",   groups="Finance,Users,Domain Admins",                            process="svc_update.exe",   priv=True,  new_grp="Domain Admins", failed=12, wknd=True,  svc=False, sim=True,  offset_hour=3,  offset_min=17),
+        LiveEvent(scenario="D_vm_spike",           user="sarra.belhaj@insomea.com",     hour=2.08,  country="Tunisia",     auth="sso",      resources=47, ip="104.218.63.72",  ip_score=45, ip_type="vpn",      ip_blk=False, ws="UNKNOWN-SCRIPT",  groups="Management,Executive,Users",                             process="az_deploy_bot.exe",priv=False, new_grp="",              failed=0,  wknd=True,  svc=True,  sim=False, offset_hour=2,  offset_min=5),
+        LiveEvent(scenario="E_lateral_movement",   user="karim.mansour@insomea.com",    hour=2.75,  country="Tunisia",     auth="mfa",      resources=40, ip="10.0.1.301",     ip_score=0,  ip_type="internal", ip_blk=False, ws="WS-DC01",         groups="IT,Network,Users,Domain Admins",                          process="mimikatz.exe",     priv=True,  new_grp="Domain Admins", failed=0,  wknd=False, svc=False, sim=True,  offset_hour=2,  offset_min=45),
+        LiveEvent(scenario="F_insider_threat",     user="ines.hamdi@insomea.com",       hour=22.30, country="Tunisia",     auth="mfa",      resources=18, ip="10.0.2.111",     ip_score=0,  ip_type="internal", ip_blk=False, ws="WS-FIN-INES",     groups="Finance,Users",                                          process="sage.exe",         priv=False, new_grp="",              failed=0,  wknd=False, svc=False, sim=False, offset_hour=22, offset_min=18),
+        LiveEvent(scenario="G_ceo_compromise",     user="tarek.nasri@insomea.com",      hour=4.15,  country="UAE",         auth="password", resources=15, ip="185.220.101.45", ip_score=50, ip_type="vpn",      ip_blk=False, ws="UNKNOWN-UAE-PC",  groups="Management,Executive,Users,Domain Admins",               process="cmd.exe",          priv=True,  new_grp="Domain Admins", failed=8,  wknd=True,  svc=False, sim=True,  offset_hour=4,  offset_min=9),
+        LiveEvent(scenario="H_data_exfil",         user="bilel.trabelsi@insomea.com",   hour=23.45, country="Tunisia",     auth="mfa",      resources=35, ip="10.0.4.121",     ip_score=0,  ip_type="internal", ip_blk=False, ws="WS-HR-BILEL",     groups="HR,Payroll,Users",                                       process="sage.exe",         priv=False, new_grp="",              failed=0,  wknd=True,  svc=False, sim=False, offset_hour=23, offset_min=27),
+        LiveEvent(scenario="I_account_sharing",    user="omar.ben.youssef@insomea.com", hour=14.20, country="Tunisia",     auth="sso",      resources=5,  ip="10.0.5.103",     ip_score=0,  ip_type="internal", ip_blk=False, ws="WS-SAL-OMAR2",    groups="Sales,Users",                                            process="salesforce.exe",   priv=False, new_grp="",              failed=0,  wknd=False, svc=False, sim=True,  offset_hour=14, offset_min=12),
+        LiveEvent(scenario="J_ransomware",         user="yassine.tlili@insomea.com",    hour=1.30,  country="Netherlands", auth="mfa",      resources=60, ip="45.77.65.211",   ip_score=88, ip_type="exfil",    ip_blk=True,  ws="UNKNOWN-NL-PC",   groups="IT,DevOps,Users,Domain Admins,Enterprise Admins",        process="encrypt_all.exe",  priv=True,  new_grp="Enterprise Admins", failed=5, wknd=True, svc=False, sim=True,  offset_hour=1,  offset_min=18),
+    ]
+    return pd.DataFrame([e.to_record() for e in events])
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+
     print("Generating 60-day baseline (25 employees · 6 departments)...")
     baseline = generate_baseline(days=60)
-    baseline.to_csv("data/baseline_30days.csv", index=False)
-    print(f"  Baseline: {len(baseline)} events · {baseline['user'].nunique()} users → data/baseline_30days.csv")
+    baseline.to_csv("data/baseline_60days.csv", index=False)
+    print(f"  Baseline: {len(baseline)} events · {baseline['user'].nunique()} users → data/baseline_60days.csv")
     print("\n  Department breakdown:")
     for dept, cnt in baseline.groupby("department")["user"].nunique().items():
         users_in_dept = [u for u,p in USERS.items() if p["dept"]==dept]
