@@ -4,10 +4,12 @@ Now trains on 15 signals including IP and domain features
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import numpy as np
 import os, joblib
 from sklearn.ensemble import IsolationForest
+from step3_feature_engineering import compute_features
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("models", exist_ok=True)
 os.makedirs("data", exist_ok=True)
@@ -23,8 +25,7 @@ FEATURE_COLS = [
 ]
 
 def build_training_features(baseline_df, personas_df):
-    """Build feature matrix from 30-day baseline for training."""
-    from step3_feature_engineering import compute_features
+    """Build feature matrix from 60-day baseline for training."""
     return compute_features(baseline_df, personas_df)
 
 def score_to_severity(score):
@@ -35,12 +36,11 @@ def score_to_severity(score):
 
 if __name__ == "__main__":
     print("Loading data...")
-    baseline = pd.read_csv("data/baseline_30days.csv")
+    baseline = pd.read_csv("data/baseline_60days.csv")
     personas = pd.read_csv("data/personas.csv")
     features = pd.read_csv("data/features.csv")
 
-    print("Building training matrix from 30-day baseline...")
-    from step3_feature_engineering import compute_features
+    print("Building training matrix from 60-day baseline...")
     train_feats = compute_features(baseline, personas)
     X_train = train_feats[FEATURE_COLS].fillna(0).values
     print(f"  Training set: {len(X_train)} events, {len(FEATURE_COLS)} signals")
@@ -53,15 +53,20 @@ if __name__ == "__main__":
         random_state=42
     )
     model.fit(X_train)
-    joblib.dump(model, "models/aiops_agent.pkl")
+    train_scores = model.score_samples(X_train)
+    train_min, train_max = train_scores.min(), train_scores.max()
+    joblib.dump((model, train_min, train_max), "models/aiops_agent.pkl")
     print(f"  Model trained · 200 trees · 15 signals · saved → models/aiops_agent.pkl")
 
     print("\nScoring live events...")
+    model, train_min, train_max = joblib.load("models/aiops_agent.pkl")
     X_live = features[FEATURE_COLS].fillna(0).values
     raw_scores = model.score_samples(X_live)
-    # Normalize to 0-1
-    mn, mx = raw_scores.min(), raw_scores.max()
-    norm_scores = 1 - (raw_scores - mn) / (mx - mn + 1e-9)
+    # Normalize against training distribution so scores are calibrated absolutely
+    norm_scores = np.clip(
+        1 - (raw_scores - train_min) / (train_max - train_min + 1e-9),
+        0, 1
+    )
 
     results = features.copy()
     results["anomaly_score"] = np.round(norm_scores, 3)
@@ -69,11 +74,16 @@ if __name__ == "__main__":
 
     # Ground truth
     gt_map = {
-        "A_late_login":      ("normal",       False),
-        "B_critical_attack": ("TRUE ANOMALY", True),
-        "C_new_country":     ("normal",       False),
-        "D_lateral_movement":("TRUE ANOMALY", True),
-        "E_vm_spike":        ("TRUE ANOMALY", True),
+        "A_late_login":       ("normal",       False),
+        "B_business_trip":    ("normal",       False),
+        "C_credential_theft": ("TRUE ANOMALY", True),
+        "D_vm_spike":         ("TRUE ANOMALY", True),
+        "E_lateral_movement": ("TRUE ANOMALY", True),
+        "F_insider_threat":   ("TRUE ANOMALY", True),
+        "G_ceo_compromise":   ("TRUE ANOMALY", True),
+        "H_data_exfil":       ("TRUE ANOMALY", True),
+        "I_account_sharing":  ("suspicious",   True),
+        "J_ransomware":       ("TRUE ANOMALY", True),
     }
     results["ground_truth"] = results["scenario"].map(lambda s: gt_map.get(s, ("unknown", False))[0])
     results["is_anomaly"]   = results["scenario"].map(lambda s: gt_map.get(s, ("unknown", False))[1])

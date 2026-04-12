@@ -4,11 +4,17 @@ Step 3 — Feature Engineering (UPGRADED v2)
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import numpy as np
-import os
+import os, json
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("data", exist_ok=True)
+
+BENIGN_PROCESSES = frozenset([
+    "chrome.exe", "outlook.exe", "teams.exe", "word.exe",
+    "excel.exe", "explorer.exe", "svchost.exe", "winlogon.exe",
+])
 
 def compute_features(live_df, personas_df):
     persona_map = personas_df.set_index("user").to_dict("index")
@@ -25,7 +31,7 @@ def compute_features(live_df, personas_df):
         std_f   = p["std_failed_logins"] if p["std_failed_logins"] > 0 else 0.1
         std_l   = p["std_logins_per_day"] if p["std_logins_per_day"] > 0 else 0.1
 
-        known_ips = p["known_ips"].split("|")
+        known_ips = json.loads(p["known_ips"])
         known_ws  = p["known_workstations"].split("|")
         norm_grps = set(p["normal_groups"].split("|"))
         norm_proc = p["normal_processes"].split("|")
@@ -36,7 +42,7 @@ def compute_features(live_df, personas_df):
         auth_downgrade     = int(event["auth_method"] != p["top_auth"])
         weekend_anomaly    = int(event["is_weekend"] and p["weekend_rate"] < 0.05)
         login_volume_ratio = event["resources_accessed"] / max(p["avg_resources"], 1)
-        lateral_movement   = event["resources_accessed"] / max(p["avg_resources"], 1)
+        lateral_movement   = int(event["workstation"] not in known_ws) * (event["resources_accessed"] / max(p["avg_resources"], 1))
         failed_login_ratio = event["failed_logins"] / max(p["avg_failed_logins"], 0.1)
         new_device         = int(event["workstation"] not in known_ws)
 
@@ -51,8 +57,7 @@ def compute_features(live_df, personas_df):
         new_domain_group   = int(bool(event["new_group_added"]) and
                                  event["new_group_added"] not in norm_grps)
         malicious_process  = int(event["process_name"] not in norm_proc and
-                                 event["process_name"] not in
-                                 ["chrome.exe","outlook.exe","teams.exe","word.exe","excel.exe"])
+                                 event["process_name"] not in BENIGN_PROCESSES)
 
         rows.append({
             "scenario":           event["scenario"],
