@@ -4,10 +4,11 @@ Now includes IP reputation context and domain escalation analysis
 Nouba — ESPRIT / Insomea PFE 2026
 """
 
-import pandas as pd
+import sys, pandas as pd
 import json
 import os
 from datetime import datetime
+sys.stdout.reconfigure(encoding='utf-8')
 
 os.makedirs("data", exist_ok=True)
 
@@ -47,7 +48,7 @@ SIGNAL_EXPLANATIONS = {
     "lateral_movement":   ("Lateral movement detected",    "Post-compromise reconnaissance — attacker mapping internal infrastructure"),
     "failed_login_ratio": ("Excessive failed logins",      "Automated brute-force or credential stuffing attack"),
     "new_device":         ("Unknown workstation",          "Attacker using their own machine — different from victim's usual device"),
-    "unknown_ip":         ("Unknown IP address",           "Login from IP never seen in user's 30-day history"),
+    "unknown_ip":         ("Unknown IP address",           "Login from IP never seen in user's 60-day history"),
     "ip_reputation":      ("High IP reputation score",     "Source IP is known malicious, flagged in threat intelligence databases"),
     "ip_blacklisted":     ("IP address blacklisted",       "Source IP is on global blacklists — C2 server, botnet node, or Tor exit"),
     "simultaneous_ip":    ("Simultaneous active session",  "Two sessions active at same time — impossible unless account is compromised"),
@@ -57,15 +58,30 @@ SIGNAL_EXPLANATIONS = {
 }
 
 def detect_pattern(row):
+    # All thresholds apply to normalized feature values from features.csv.
+    # lateral_movement  = int(workstation not in known_ws) * (resources / avg_resources)
+    # login_volume_ratio = resources / avg_resources
+    #
+    # LATERAL_MOVEMENT_THRESHOLD = 3:
+    #   E_lateral_movement: 40 resources / avg≈12 → ratio≈3.3 (just above threshold)
+    #   Chosen so normal heavy users (SOC: avg 20) don't trigger on a single busy day.
+    #
+    # VM_SPIKE_RATIO_THRESHOLD = 5, VM_SPIKE_LATERAL_THRESHOLD = 10:
+    #   D_vm_spike: 47 resources / avg≈2 → ratio≈23 (well above both thresholds)
+    #   Dual condition prevents false positives from high-volume users on known machines.
+    LATERAL_MOVEMENT_THRESHOLD  = 3   # >3× baseline on an unknown workstation
+    VM_SPIKE_RATIO_THRESHOLD    = 5   # >5× baseline resource volume
+    VM_SPIKE_LATERAL_THRESHOLD  = 10  # >10× baseline on unknown workstation
+
     if row.get("ip_blacklisted", 0) and row.get("auth_downgrade", 0):
         return "credential_theft"
-    if row.get("malicious_process", 0) or (row.get("privilege_change", 0) and row.get("lateral_movement", 0) > 3):
+    if row.get("malicious_process", 0) or (row.get("privilege_change", 0) and row.get("lateral_movement", 0) > LATERAL_MOVEMENT_THRESHOLD):
         return "lateral_movement"
-    if row.get("login_volume_ratio", 0) > 5 and row.get("lateral_movement", 0) > 10:
+    if row.get("login_volume_ratio", 0) > VM_SPIKE_RATIO_THRESHOLD and row.get("lateral_movement", 0) > VM_SPIKE_LATERAL_THRESHOLD:
         return "vm_spike"
     return "suspicious"
 
-def generate_rca(row, features_row):
+def generate_rca(row, features_row, live_row):
     pattern_key = detect_pattern(features_row)
     pattern     = ATTACK_PATTERNS[pattern_key]
 
@@ -77,24 +93,24 @@ def generate_rca(row, features_row):
 
     fired.sort(key=lambda x: -x[3])
 
-    # IP context
+    # IP context (ip_address is available in scored_results via features.csv)
     ip_context = ""
     if features_row.get("ip_blacklisted", 0):
         ip_context = f"SOURCE IP {row.get('ip_address','?')} IS BLACKLISTED — known C2/botnet node"
     elif features_row.get("ip_reputation", 0) > 0.4:
         ip_context = f"SOURCE IP {row.get('ip_address','?')} has HIGH reputation score — VPN or suspicious"
     elif features_row.get("unknown_ip", 0):
-        ip_context = f"SOURCE IP {row.get('ip_address','?')} never seen in user's 30-day history"
+        ip_context = f"SOURCE IP {row.get('ip_address','?')} never seen in user's 60-day history"
 
-    # Domain context
+    # Domain context (new_group_added and process_name are raw event fields — use live_row)
     domain_context = ""
     if features_row.get("privilege_change", 0):
-        domain_context = f"PRIVILEGE ESCALATION: account added to '{row.get('new_group_added','Domain Admins')}'"
+        domain_context = f"PRIVILEGE ESCALATION: account added to '{live_row.get('new_group_added','Domain Admins')}'"
     if features_row.get("malicious_process", 0):
-        proc = row.get("process_name", "unknown")
+        proc = live_row.get("process_name", "unknown")
         domain_context += f" | MALICIOUS PROCESS: {proc} detected"
 
-    actions = build_actions(pattern_key, features_row, row)
+    actions = build_actions(pattern_key, features_row, row, live_row)
 
     return {
         "user":           row.get("user"),
@@ -113,7 +129,7 @@ def generate_rca(row, features_row):
         "actions":        actions
     }
 
-def build_actions(pattern_key, features_row, event_row):
+def build_actions(pattern_key, features_row, event_row, live_row):
     base = [
         "Suspend the user account pending investigation",
         "Notify SOC Tier-1 analyst within 5 minutes",
@@ -123,10 +139,10 @@ def build_actions(pattern_key, features_row, event_row):
     if features_row.get("simultaneous_ip", 0):
         base.append("Revoke ALL active sessions and refresh tokens")
     if features_row.get("privilege_change", 0):
-        base.append(f"Remove account from '{event_row.get('new_group_added','Domain Admins')}' immediately")
+        base.append(f"Remove account from '{live_row.get('new_group_added','Domain Admins')}' immediately")
         base.append("Audit all actions taken while account had elevated privileges")
     if features_row.get("malicious_process", 0):
-        base.append(f"Kill process {event_row.get('process_name','?')} on {event_row.get('workstation','?')}")
+        base.append(f"Kill process {live_row.get('process_name','?')} on {event_row.get('workstation','?')}")
         base.append("Run full malware scan on the affected workstation")
     if features_row.get("lateral_movement", 0) > 5:
         base.append("Audit all resources accessed in the last hour from this account")
@@ -143,9 +159,10 @@ if __name__ == "__main__":
     print("Running Root Cause Analysis engine (v2)...")
     print("-" * 60)
 
-    results  = pd.read_csv("data/scored_results.csv")
-    features = pd.read_csv("data/features.csv")
-    alerts   = results[results["anomaly_score"] >= 0.4]
+    results     = pd.read_csv("data/scored_results.csv")
+    features    = pd.read_csv("data/features.csv")
+    live_events = pd.read_csv("data/live_events.csv")
+    alerts      = results[results["anomaly_score"] >= 0.4]
 
     rca_results = []
     lines = []
@@ -156,7 +173,8 @@ if __name__ == "__main__":
 
     for idx, alert_row in alerts.iterrows():
         feat_row = features[features["scenario"] == alert_row["scenario"]].iloc[0].to_dict()
-        rca      = generate_rca(alert_row.to_dict(), feat_row)
+        live_row = live_events[live_events["scenario"] == alert_row["scenario"]].iloc[0].to_dict()
+        rca      = generate_rca(alert_row.to_dict(), feat_row, live_row)
         rca_results.append(rca)
 
         lines.append(f"\n{'─'*65}")
