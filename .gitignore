@@ -1,3 +1,6 @@
+# Credentials
+.env
+
 # Generated files — recreated by RUN_ALL.py
 data/
 models/

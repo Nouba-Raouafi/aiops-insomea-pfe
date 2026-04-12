@@ -5,32 +5,41 @@ Nouba — ESPRIT / Insomea PFE 2026
 Run: py dashboard.py → open http://localhost:5000
 """
 
+import socket
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from socketserver import ThreadingMixIn
+
+class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
+    daemon_threads = True
 import json, csv, os, time, threading, webbrowser, subprocess, sys, random
 from collections import defaultdict
 
 sim_state = {"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]}
+sim_lock  = threading.Lock()
+csv_lock  = threading.Lock()  # serialises inject/undo read-modify-write on scored_results.csv
 
 def reset_sim_state():
-    global sim_state
-    sim_state = {"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]}
+    with sim_lock:
+        sim_state.update({"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]})
 
 SCENARIOS = {
-    "credential":{"name":"Credential Theft + Brute Force","user":"nouba.raouafi@insomea.com","ip":"185.234.72.19 (Russia) — BLACKLISTED C2","ws":"UNKNOWN-RU-PC","desc":"Login at 3AM from Russia after 12 failed attempts — MFA bypassed","mitre":"T1110 · T1078","steps":[{"signal":"failed_login_ratio","label":"12 failed login attempts detected","score":0.10,"delay":0.7},{"signal":"auth_downgrade","label":"MFA bypassed — plain password used","score":0.22,"delay":0.8},{"signal":"ip_blacklisted","label":"IP 185.234.72.19 is BLACKLISTED — C2 server","score":0.38,"delay":0.9},{"signal":"unknown_ip","label":"IP never seen in user's 30-day history","score":0.48,"delay":0.7},{"signal":"new_country","label":"Login from Russia — never seen before","score":0.58,"delay":0.8},{"signal":"hour_zscore","label":"Login at 3:17 AM — 12.3σ from normal","score":0.68,"delay":0.8},{"signal":"privilege_change","label":"Account added to Domain Admins!","score":0.77,"delay":0.9},{"signal":"new_device","label":"Unknown workstation: UNKNOWN-RU-PC","score":0.82,"delay":0.7},{"signal":"simultaneous_ip","label":"Simultaneous session — impossible normally","score":0.87,"delay":0.8},{"signal":"malicious_process","label":"svc_update.exe detected — known attack tool","score":0.93,"delay":0.9},{"signal":"lateral_movement","label":"23 internal servers accessed in 1 hour","score":0.96,"delay":0.8},{"signal":"new_domain_group","label":"New domain group: Domain Admins added","score":1.00,"delay":1.0}],"actions":["Suspend nouba.raouafi@insomea.com immediately","Block IP 185.234.72.19 on all interfaces","Remove account from Domain Admins","Revoke all active sessions","Kill svc_update.exe on UNKNOWN-RU-PC","Preserve logs for 90-day forensics"]},
+    "credential":{"name":"Credential Theft + Brute Force","user":"nouba.raouafi@insomea.com","ip":"185.234.72.19 (Russia) — BLACKLISTED C2","ws":"UNKNOWN-RU-PC","desc":"Login at 3AM from Russia after 12 failed attempts — MFA bypassed","mitre":"T1110 · T1078","steps":[{"signal":"failed_login_ratio","label":"12 failed login attempts detected","score":0.10,"delay":0.7},{"signal":"auth_downgrade","label":"MFA bypassed — plain password used","score":0.22,"delay":0.8},{"signal":"ip_blacklisted","label":"IP 185.234.72.19 is BLACKLISTED — C2 server","score":0.38,"delay":0.9},{"signal":"unknown_ip","label":"IP never seen in user's 60-day history","score":0.48,"delay":0.7},{"signal":"new_country","label":"Login from Russia — never seen before","score":0.58,"delay":0.8},{"signal":"hour_zscore","label":"Login at 3:17 AM — 12.3σ from normal","score":0.68,"delay":0.8},{"signal":"privilege_change","label":"Account added to Domain Admins!","score":0.77,"delay":0.9},{"signal":"new_device","label":"Unknown workstation: UNKNOWN-RU-PC","score":0.82,"delay":0.7},{"signal":"simultaneous_ip","label":"Simultaneous session — impossible normally","score":0.87,"delay":0.8},{"signal":"malicious_process","label":"svc_update.exe detected — known attack tool","score":0.93,"delay":0.9},{"signal":"lateral_movement","label":"23 internal servers accessed in 1 hour","score":0.96,"delay":0.8},{"signal":"new_domain_group","label":"New domain group: Domain Admins added","score":1.00,"delay":1.0}],"actions":["Suspend nouba.raouafi@insomea.com immediately","Block IP 185.234.72.19 on all interfaces","Remove account from Domain Admins","Revoke all active sessions","Kill svc_update.exe on UNKNOWN-RU-PC","Preserve logs for 90-day forensics"]},
     "vm_spike":{"name":"VM Provisioning Attack","user":"sarra.belhaj@insomea.com","ip":"104.218.63.72 — VPN exit node","ws":"UNKNOWN-SCRIPT","desc":"47 VMs deployed in 10 minutes — the Insomea real incident","mitre":"T1578 · T1496","steps":[{"signal":"hour_zscore","label":"Login at 2:05 AM — 8σ from normal","score":0.12,"delay":0.7},{"signal":"weekend_anomaly","label":"Saturday night — first weekend activity","score":0.24,"delay":0.8},{"signal":"unknown_ip","label":"IP 104.218.63.72 never seen before","score":0.35,"delay":0.7},{"signal":"ip_reputation","label":"IP reputation score: 45/100 — VPN exit node","score":0.45,"delay":0.8},{"signal":"new_device","label":"Automated script — no normal workstation","score":0.55,"delay":0.8},{"signal":"login_volume_ratio","label":"API calls 11× above daily average","score":0.66,"delay":0.9},{"signal":"malicious_process","label":"az_deploy_bot.exe — automated deployer","score":0.76,"delay":0.8},{"signal":"lateral_movement","label":"47 VMs deployed — 41× normal rate","score":0.88,"delay":0.9},{"signal":"new_domain_group","label":"Service account behaviour detected","score":1.00,"delay":1.0}],"actions":["Delete all unauthorized VMs immediately","Suspend sarra.belhaj@insomea.com","Block IP 104.218.63.72","Audit Azure cost dashboard","Report to Microsoft Azure support","Review service principal permissions"]},
     "lateral":{"name":"Lateral Movement — Pass-the-Hash","user":"karim.mansour@insomea.com","ip":"10.0.1.301 — internal (compromised)","ws":"WS-DC01 (Domain Controller!)","desc":"40 servers accessed using stolen NTLM hash — Mimikatz detected","mitre":"T1550.002 · T1021","steps":[{"signal":"hour_zscore","label":"Login at 2:45 AM — 6.7σ from normal","score":0.13,"delay":0.7},{"signal":"new_device","label":"Logged into DC01 — never done before","score":0.26,"delay":0.8},{"signal":"malicious_process","label":"mimikatz.exe detected on DC01!","score":0.42,"delay":0.9},{"signal":"privilege_change","label":"Account added to Domain Admins","score":0.55,"delay":0.8},{"signal":"new_domain_group","label":"New group membership: Domain Admins","score":0.64,"delay":0.7},{"signal":"simultaneous_ip","label":"Simultaneous session from two hosts","score":0.73,"delay":0.8},{"signal":"lateral_movement","label":"40 servers accessed in 1 hour","score":0.85,"delay":0.9},{"signal":"login_volume_ratio","label":"Resource access 6× above baseline","score":0.93,"delay":0.8}],"actions":["Isolate karim's workstation from network","Reset all Kerberos tickets (krbtgt)","Remove account from Domain Admins","Audit which 40 servers were accessed","Check for data exfiltration","Run full AD security audit"]}
 }
 
 def run_simulation(scenario_key):
-    global sim_state
     s = SCENARIOS[scenario_key]
-    sim_state.update({"running":True,"step":0,"score":0.0,"signals":{},"scenario":scenario_key,"log":[]})
+    with sim_lock:
+        sim_state.update({"running":True,"step":0,"score":0.0,"signals":{},"scenario":scenario_key,"log":[]})
     for i,step in enumerate(s["steps"]):
         time.sleep(step["delay"])
-        sim_state["step"]=i+1; sim_state["score"]=step["score"]
-        sim_state["signals"][step["signal"]]=step["score"]
-        sim_state["log"].append({"time":time.strftime("%H:%M:%S"),"label":step["label"],"score":step["score"]})
-    sim_state["running"]=False
+        with sim_lock:
+            sim_state["step"]=i+1; sim_state["score"]=step["score"]
+            sim_state["signals"][step["signal"]]=step["score"]
+            sim_state["log"].append({"time":time.strftime("%H:%M:%S"),"label":step["label"],"score":step["score"]})
+    with sim_lock:
+        sim_state["running"]=False
 
 # ── Pipeline refresh state ────────────────────────────────────────────────────
 refresh_state = {"running":False,"step":0,"total":6,"label":"","error":None,"done":False}
@@ -125,23 +134,25 @@ def inject_event(attack_type):
     if tmpl["is_anomaly"] == "True":
         score = round(min(1.0, float(tmpl["anomaly_score"]) + random.uniform(-0.04, 0.03)), 3)
         tmpl["anomaly_score"] = str(score)
-    rows = read_csv(CSV_PATH)
-    rows.append(tmpl)
-    with open(CSV_PATH,"w",newline="",encoding="utf-8") as f:
-        w = csv.DictWriter(f,fieldnames=CSV_COLS,extrasaction="ignore")
-        w.writeheader(); w.writerows(rows)
-    injected_ids.append(tmpl["scenario"])
+    with csv_lock:
+        rows = read_csv(CSV_PATH)
+        rows.append(tmpl)
+        with open(CSV_PATH,"w",newline="",encoding="utf-8") as f:
+            w = csv.DictWriter(f,fieldnames=CSV_COLS,extrasaction="ignore")
+            w.writeheader(); w.writerows(rows)
+        injected_ids.append(tmpl["scenario"])
     return tmpl
 
 def undo_inject():
-    if not injected_ids: return False
-    last_id = injected_ids[-1]
-    rows = read_csv(CSV_PATH)
-    rows = [r for r in rows if r.get("scenario") != last_id]
-    with open(CSV_PATH,"w",newline="",encoding="utf-8") as f:
-        w = csv.DictWriter(f,fieldnames=CSV_COLS,extrasaction="ignore")
-        w.writeheader(); w.writerows(rows)
-    injected_ids.pop()
+    with csv_lock:
+        if not injected_ids: return False
+        last_id = injected_ids[-1]
+        rows = read_csv(CSV_PATH)
+        rows = [r for r in rows if r.get("scenario") != last_id]
+        with open(CSV_PATH,"w",newline="",encoding="utf-8") as f:
+            w = csv.DictWriter(f,fieldnames=CSV_COLS,extrasaction="ignore")
+            w.writeheader(); w.writerows(rows)
+        injected_ids.pop()
     return True
 
 # ── Alert Acknowledgment ─────────────────────────────────────────────────────
@@ -209,7 +220,7 @@ def get_heatmap_data(baseline):
     return out
 
 def get_chart_data(baseline):
-    """Aggregate baseline_30days.csv by date for the temporal chart."""
+    """Aggregate baseline_60days.csv by date for the temporal chart."""
     daily = defaultdict(lambda:{"normal":0,"attack":0})
     for row in baseline:
         date = (row.get("timestamp","")[:10]) or "unknown"
@@ -223,7 +234,7 @@ def get_data():
     scored=read_csv("data/scored_results.csv")
     vm_events=read_csv("vm_logs/vm_attack_results.csv")
     personas=read_csv("data/personas.csv")
-    baseline=read_csv("data/baseline_30days.csv")
+    baseline=read_csv("data/baseline_60days.csv")
     alerts=[r for r in scored if float(r.get("anomaly_score",0))>=0.4]
     rca=[]
     if os.path.exists("data/rca_report.json"):
@@ -278,7 +289,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok":True,"ack_state":_ack_state})
     def do_GET(self):
         if self.path=="/api/data": self.send_json(get_data())
-        elif self.path=="/api/sim_state": self.send_json(sim_state)
+        elif self.path=="/api/sim_state":
+            with sim_lock: self.send_json(dict(sim_state))
         elif self.path=="/api/refresh_status": self.send_json(refresh_state)
         elif self.path in ("/","/index.html"):
             body=HTML.encode(); self.send_response(200)
@@ -1023,7 +1035,7 @@ body{background:var(--bg);color:var(--t2);font-family:var(--sans);min-height:100
   <!-- Temporal chart -->
   <div class="card">
     <div class="card-hdr">
-      <div class="ctitle">Activity Timeline — 30-Day Baseline</div>
+      <div class="ctitle">Activity Timeline — 60-Day Baseline</div>
       <div class="cbadge cb-blue" id="chartBadge">Loading…</div>
     </div>
     <div class="chart-wrap" id="chartWrap">
@@ -1104,7 +1116,7 @@ body{background:var(--bg);color:var(--t2);font-family:var(--sans);min-height:100
           <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="5.5" r="2.5" stroke="#22c55e" stroke-width="1.3"/><path d="M2 13c0-3 2.5-4.5 5.5-4.5S13 10 13 13" stroke="#22c55e" stroke-width="1.3" stroke-linecap="round"/></svg>
         </div>
         <div>
-          <div class="sec-title">User Personas — 30-Day Baselines</div>
+          <div class="sec-title">User Personas — 60-Day Baselines</div>
           <div class="sec-sub">Normal behaviour profiles used for anomaly detection</div>
         </div>
       </div>
@@ -1211,7 +1223,7 @@ body{background:var(--bg);color:var(--t2);font-family:var(--sans);min-height:100
   <div class="card">
     <div class="card-hdr">
       <div class="ctitle">Activity Heatmap — Hour × Day of Week</div>
-      <div class="cbadge cb-blue" id="hmBadge">1722 events · 30 days</div>
+      <div class="cbadge cb-blue" id="hmBadge">1722 events · 60 days</div>
     </div>
     <div class="hm-summary">
       <div class="hm-stat"><div class="hm-stat-num" style="color:var(--blue)" id="hmTotalEvents">—</div><div class="hm-stat-lbl">Total Events</div></div>
@@ -1872,7 +1884,7 @@ function renderComparison(){
   ];
   grid.innerHTML=`
     <div class="comp-card normal">
-      <div class="comp-hdr"><div><div class="comp-title n">Normal Behaviour</div><div style="font-size:10px;color:var(--t4);font-family:var(--mono);margin-top:2px">${user} · 30-day baseline</div></div></div>
+      <div class="comp-hdr"><div><div class="comp-title n">Normal Behaviour</div><div style="font-size:10px;color:var(--t4);font-family:var(--mono);margin-top:2px">${user} · 60-day baseline</div></div></div>
       ${rows.map(row=>`<div class="comp-row"><span class="comp-lbl">${row.l}</span><span class="comp-vn">${row.n}</span></div>`).join("")}
       <div class="comp-score-box n"><div class="comp-score-num" style="color:var(--green)">0.000</div><div class="comp-score-lbl" style="color:var(--green)">NORMAL — No alert triggered</div></div>
     </div>
@@ -2199,7 +2211,7 @@ function renderHeatmap(data){
         </div>
       </div>
       <div style="margin-top:10px;color:var(--t4)">
-        Analysis based on <strong style="color:var(--t2)">${totalEvents}</strong> events over 30 days —
+        Analysis based on <strong style="color:var(--t2)">${totalEvents}</strong> events over 60 days —
         <strong style="color:var(--red)">${totalAttacks}</strong> attack events detected across
         <strong style="color:var(--t2)">${peakDays.length}</strong> high-risk days.
       </div>`;
@@ -2445,11 +2457,11 @@ function buildDrawerOverview(e,p,rca,dc,col,sc){
     ${rca.domain_context?`<div style="font-size:10px;color:var(--orange);font-family:var(--mono);padding:8px;background:var(--orange-d);border-radius:6px;border-left:2px solid var(--orange);margin-top:6px">${rca.domain_context}</div>`:""}
   </div>`:""}
   ${p?`<div class="dsec">
-    <div class="dsec-title">Normal Profile (30-day baseline)</div>
+    <div class="dsec-title">Normal Profile (60-day baseline)</div>
     <div class="drow"><span class="drow-lbl">Avg login hour</span><span class="drow-val ok">${parseFloat(p.avg_hour||0).toFixed(1)}h ± ${parseFloat(p.std_hour||0).toFixed(1)}</span></div>
     <div class="drow"><span class="drow-lbl">Country</span><span class="drow-val ok">${p.top_country||"—"}</span></div>
     <div class="drow"><span class="drow-lbl">Auth method</span><span class="drow-val ok">${p.top_auth||"—"}</span></div>
-    <div class="drow"><span class="drow-lbl">Known IPs</span><span class="drow-val" style="font-size:8px">${(p.known_ips||"").split("|").slice(0,3).join(", ")||"—"}</span></div>
+    <div class="drow"><span class="drow-lbl">Known IPs</span><span class="drow-val" style="font-size:8px">${(JSON.parse(p.known_ips||"[]")).slice(0,3).join(", ")||"—"}</span></div>
     <div class="drow"><span class="drow-lbl">Normal processes</span><span class="drow-val" style="font-size:8px">${(p.normal_processes||"").split("|").slice(0,3).join(", ")||"—"}</span></div>
   </div>`:""}`;
 }
@@ -2567,7 +2579,15 @@ if __name__=="__main__":
     print("="*55)
     print(f"\n  >> Opening: http://localhost:{port}")
     print("  >> Press Ctrl+C to stop\n")
-    threading.Timer(1.2,lambda:webbrowser.open(f"http://localhost:{port}")).start()
-    server=HTTPServer(("",port),Handler)
+    def wait_and_open(port):
+        for _ in range(50):  # up to 5s in 0.1s steps
+            try:
+                with socket.create_connection(("localhost", port), timeout=0.1):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        webbrowser.open(f"http://localhost:{port}")
+    threading.Thread(target=wait_and_open, args=(port,), daemon=True).start()
+    server=ThreadedHTTPServer(("",port),Handler)
     try: server.serve_forever()
     except KeyboardInterrupt: print("\n  Dashboard stopped.")

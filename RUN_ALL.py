@@ -25,16 +25,20 @@ for i, (script, label) in enumerate(STEPS, 1):
     print(f"\n[{i}/{len(STEPS)}] {label}")
     print("-" * 62)
     t0 = time.time()
-    result = subprocess.run([sys.executable, script], capture_output=False)
+    result = subprocess.run([sys.executable, script], capture_output=True)
     elapsed = time.time() - t0
+    if result.stdout:
+        print(result.stdout.decode(errors="replace").rstrip())
     if result.returncode != 0:
+        if result.stderr:
+            print(result.stderr.decode(errors="replace").rstrip())
         print(f"\n❌ Error in {script} — stopping pipeline.")
         sys.exit(1)
     print(f"  Done in {elapsed:.1f}s")
 
 print("\n" + "=" * 62)
 print("  PIPELINE COMPLETE — files produced:")
-print("    data/baseline_30days.csv  — 30-day normal behaviour")
+print("    data/baseline_60days.csv  — 60-day normal behaviour")
 print("    data/personas.csv         — user profiles with IP + domain")
 print("    data/features.csv         — 15 signals per event")
 print("    data/scored_results.csv   — anomaly scores")

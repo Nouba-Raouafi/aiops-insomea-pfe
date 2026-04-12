@@ -59,18 +59,19 @@ if __name__ == "__main__":
     ax.axhline(7.5, color="white", linewidth=1.5, alpha=0.4)
     ax.axhline(11.5, color="#00d4ff", linewidth=1.5, alpha=0.4)
     plt.colorbar(im, ax=ax, label="Signal intensity (normalized)")
-    ax.set_title("Signal Heatmap — 15 Signals × 5 Events", fontsize=13, fontweight="bold")
+    ax.set_title("Signal Heatmap — 15 Signals × 10 Events (normalized per signal)", fontsize=13, fontweight="bold")
     ax.set_facecolor("#0e1521"); fig.patch.set_facecolor("#070b12")
     plt.tight_layout(); plt.savefig("charts/2_signal_heatmap.png", dpi=150, bbox_inches="tight"); plt.close()
     print("Chart 2 saved → charts/2_signal_heatmap.png")
 
     # Chart 3 — IP Reputation vs Score
+    # results already contains ip_reputation (inherited from features.csv via scored_results.csv)
     fig, ax = plt.subplots(figsize=(10,5))
     sc_colors = [COLORS.get(s,"#6b7280") for s in results["severity"]]
-    ax.scatter(features["ip_reputation"]*100, results["anomaly_score"],
+    ax.scatter(results["ip_reputation"]*100, results["anomaly_score"],
                c=sc_colors, s=220, zorder=5, edgecolors="white", linewidths=1)
-    for i, r in results.iterrows():
-        ax.annotate(r["scenario"], (features.iloc[i]["ip_reputation"]*100, r["anomaly_score"]),
+    for _, r in results.iterrows():
+        ax.annotate(r["scenario"], (r["ip_reputation"]*100, r["anomaly_score"]),
                     textcoords="offset points", xytext=(8,5), fontsize=8, color="white")
     ax.axhline(0.8, color="#ef4444", linestyle="--", alpha=0.5)
     ax.axhline(0.4, color="#eab308", linestyle="--", alpha=0.5)
