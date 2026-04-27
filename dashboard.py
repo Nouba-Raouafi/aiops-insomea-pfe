@@ -2461,7 +2461,7 @@ function buildDrawerOverview(e,p,rca,dc,col,sc){
     <div class="drow"><span class="drow-lbl">Avg login hour</span><span class="drow-val ok">${parseFloat(p.avg_hour||0).toFixed(1)}h ± ${parseFloat(p.std_hour||0).toFixed(1)}</span></div>
     <div class="drow"><span class="drow-lbl">Country</span><span class="drow-val ok">${p.top_country||"—"}</span></div>
     <div class="drow"><span class="drow-lbl">Auth method</span><span class="drow-val ok">${p.top_auth||"—"}</span></div>
-    <div class="drow"><span class="drow-lbl">Known IPs</span><span class="drow-val" style="font-size:8px">${(JSON.parse(p.known_ips||"[]")).slice(0,3).join(", ")||"—"}</span></div>
+    <div class="drow"><span class="drow-lbl">Known IPs</span><span class="drow-val" style="font-size:8px">${(()=>{try{return JSON.parse(p.known_ips||"[]");}catch(e){return (p.known_ips||"").split("|").filter(Boolean);}})().slice(0,3).join(", ")||"—"}</span></div>
     <div class="drow"><span class="drow-lbl">Normal processes</span><span class="drow-val" style="font-size:8px">${(p.normal_processes||"").split("|").slice(0,3).join(", ")||"—"}</span></div>
   </div>`:""}`;
 }
