@@ -9,11 +9,13 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 import json, csv, os, time, threading, webbrowser, subprocess, sys, random
 from collections import defaultdict
 
-sim_state = {"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]}
+sim_state  = {"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]}
+_sim_lock  = threading.Lock()
 
 def reset_sim_state():
     global sim_state
-    sim_state = {"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]}
+    with _sim_lock:
+        sim_state = {"running":False,"step":0,"score":0.0,"signals":{},"scenario":None,"log":[]}
 
 SCENARIOS = {
     "credential":{"name":"Credential Theft + Brute Force","user":"nouba.raouafi@insomea.com","ip":"185.234.72.19 (Russia) — BLACKLISTED C2","ws":"UNKNOWN-RU-PC","desc":"Login at 3AM from Russia after 12 failed attempts — MFA bypassed","mitre":"T1110 · T1078","steps":[{"signal":"failed_login_ratio","label":"12 failed login attempts detected","score":0.10,"delay":0.7},{"signal":"auth_downgrade","label":"MFA bypassed — plain password used","score":0.22,"delay":0.8},{"signal":"ip_blacklisted","label":"IP 185.234.72.19 is BLACKLISTED — C2 server","score":0.38,"delay":0.9},{"signal":"unknown_ip","label":"IP never seen in user's 30-day history","score":0.48,"delay":0.7},{"signal":"new_country","label":"Login from Russia — never seen before","score":0.58,"delay":0.8},{"signal":"hour_zscore","label":"Login at 3:17 AM — 12.3σ from normal","score":0.68,"delay":0.8},{"signal":"privilege_change","label":"Account added to Domain Admins!","score":0.77,"delay":0.9},{"signal":"new_device","label":"Unknown workstation: UNKNOWN-RU-PC","score":0.82,"delay":0.7},{"signal":"simultaneous_ip","label":"Simultaneous session — impossible normally","score":0.87,"delay":0.8},{"signal":"malicious_process","label":"svc_update.exe detected — known attack tool","score":0.93,"delay":0.9},{"signal":"lateral_movement","label":"23 internal servers accessed in 1 hour","score":0.96,"delay":0.8},{"signal":"new_domain_group","label":"New domain group: Domain Admins added","score":1.00,"delay":1.0}],"actions":["Suspend nouba.raouafi@insomea.com immediately","Block IP 185.234.72.19 on all interfaces","Remove account from Domain Admins","Revoke all active sessions","Kill svc_update.exe on UNKNOWN-RU-PC","Preserve logs for 90-day forensics"]},
@@ -24,16 +26,21 @@ SCENARIOS = {
 def run_simulation(scenario_key):
     global sim_state
     s = SCENARIOS[scenario_key]
-    sim_state.update({"running":True,"step":0,"score":0.0,"signals":{},"scenario":scenario_key,"log":[]})
+    with _sim_lock:
+        sim_state.update({"running":True,"step":0,"score":0.0,"signals":{},"scenario":scenario_key,"log":[]})
     for i,step in enumerate(s["steps"]):
         time.sleep(step["delay"])
-        sim_state["step"]=i+1; sim_state["score"]=step["score"]
-        sim_state["signals"][step["signal"]]=step["score"]
-        sim_state["log"].append({"time":time.strftime("%H:%M:%S"),"label":step["label"],"score":step["score"]})
-    sim_state["running"]=False
+        with _sim_lock:
+            sim_state["step"]  = i+1
+            sim_state["score"] = step["score"]
+            sim_state["signals"][step["signal"]] = step["score"]
+            sim_state["log"].append({"time":time.strftime("%H:%M:%S"),"label":step["label"],"score":step["score"]})
+    with _sim_lock:
+        sim_state["running"] = False
 
 # ── Pipeline refresh state ────────────────────────────────────────────────────
-refresh_state = {"running":False,"step":0,"total":6,"label":"","error":None,"done":False}
+refresh_state  = {"running":False,"step":0,"total":6,"label":"","error":None,"done":False}
+_refresh_lock  = threading.Lock()
 PIPELINE_STEPS = [
     ("step1_generate_data.py",       "Generating synthetic telemetry data..."),
     ("step2_build_personas.py",      "Building user persona baselines..."),
@@ -46,18 +53,24 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def run_pipeline():
     global refresh_state
-    refresh_state = {"running":True,"step":0,"total":len(PIPELINE_STEPS),"label":"Starting pipeline...","error":None,"done":False}
+    with _refresh_lock:
+        refresh_state = {"running":True,"step":0,"total":len(PIPELINE_STEPS),"label":"Starting pipeline...","error":None,"done":False}
     try:
         for i,(script,label) in enumerate(PIPELINE_STEPS,1):
-            refresh_state["step"]=i; refresh_state["label"]=label
+            with _refresh_lock:
+                refresh_state["step"]  = i
+                refresh_state["label"] = label
             result=subprocess.run([sys.executable,script],capture_output=True,cwd=BASE_DIR)
             if result.returncode!=0:
                 err=result.stderr.decode("utf-8","replace")[:300]
-                refresh_state.update({"error":f"Error in {script}: {err}","running":False})
+                with _refresh_lock:
+                    refresh_state.update({"error":f"Error in {script}: {err}","running":False})
                 return
-        refresh_state.update({"done":True,"running":False,"label":"Pipeline complete! Data refreshed."})
+        with _refresh_lock:
+            refresh_state.update({"done":True,"running":False,"label":"Pipeline complete! Data refreshed."})
     except Exception as e:
-        refresh_state.update({"error":str(e),"running":False})
+        with _refresh_lock:
+            refresh_state.update({"error":str(e),"running":False})
 
 # ── Live Event Injection ──────────────────────────────────────────────────────
 injected_ids = []  # track injected row timestamps for undo
@@ -70,7 +83,7 @@ INJECT_TEMPLATES = {
         "login_volume_ratio":"9.5","lateral_movement":"9.1","failed_login_ratio":"120.0",
         "new_device":"1","unknown_ip":"1","ip_reputation":"0.97","ip_blacklisted":"1",
         "simultaneous_ip":"1","privilege_change":"1","new_domain_group":"1","malicious_process":"1",
-        "anomaly_score":"1.0","severity":"CRITICAL","ground_truth":"attack","is_anomaly":"True",
+        "anomaly_score":"1.0","severity":"CRITICAL","ground_truth":"attack","is_anomaly": 1,
     },
     "lateral_movement": {
         "scenario":"Z_INJECTED_lateral_movement","user":"karim.mansour@insomea.com",
@@ -79,7 +92,7 @@ INJECT_TEMPLATES = {
         "login_volume_ratio":"6.2","lateral_movement":"18.4","failed_login_ratio":"5.0",
         "new_device":"1","unknown_ip":"1","ip_reputation":"0.3","ip_blacklisted":"0",
         "simultaneous_ip":"1","privilege_change":"1","new_domain_group":"1","malicious_process":"1",
-        "anomaly_score":"0.91","severity":"CRITICAL","ground_truth":"attack","is_anomaly":"True",
+        "anomaly_score":"0.91","severity":"CRITICAL","ground_truth":"attack","is_anomaly": 1,
     },
     "ransomware": {
         "scenario":"Z_INJECTED_ransomware","user":"yassine.tlili@insomea.com",
@@ -88,7 +101,7 @@ INJECT_TEMPLATES = {
         "login_volume_ratio":"12.0","lateral_movement":"22.0","failed_login_ratio":"200.0",
         "new_device":"1","unknown_ip":"1","ip_reputation":"0.99","ip_blacklisted":"1",
         "simultaneous_ip":"1","privilege_change":"1","new_domain_group":"1","malicious_process":"1",
-        "anomaly_score":"1.0","severity":"CRITICAL","ground_truth":"attack","is_anomaly":"True",
+        "anomaly_score":"1.0","severity":"CRITICAL","ground_truth":"attack","is_anomaly": 1,
     },
     "insider_threat": {
         "scenario":"Z_INJECTED_insider_threat","user":"ines.hamdi@insomea.com",
@@ -97,7 +110,7 @@ INJECT_TEMPLATES = {
         "login_volume_ratio":"3.8","lateral_movement":"5.2","failed_login_ratio":"0.0",
         "new_device":"0","unknown_ip":"0","ip_reputation":"0.1","ip_blacklisted":"0",
         "simultaneous_ip":"0","privilege_change":"1","new_domain_group":"1","malicious_process":"0",
-        "anomaly_score":"0.74","severity":"HIGH","ground_truth":"attack","is_anomaly":"True",
+        "anomaly_score":"0.74","severity":"HIGH","ground_truth":"attack","is_anomaly": 1,
     },
     "normal": {
         "scenario":"Z_INJECTED_normal","user":"ahmed.ben.ali@insomea.com",
@@ -106,7 +119,7 @@ INJECT_TEMPLATES = {
         "login_volume_ratio":"1.1","lateral_movement":"1.0","failed_login_ratio":"0.0",
         "new_device":"0","unknown_ip":"0","ip_reputation":"0.0","ip_blacklisted":"0",
         "simultaneous_ip":"0","privilege_change":"0","new_domain_group":"0","malicious_process":"0",
-        "anomaly_score":"0.02","severity":"LOW","ground_truth":"normal","is_anomaly":"False",
+        "anomaly_score":"0.02","severity":"LOW","ground_truth":"normal","is_anomaly": 0,
     },
 }
 
@@ -229,9 +242,12 @@ def get_data():
     if os.path.exists("data/rca_report.json"):
         with open("data/rca_report.json",encoding="utf-8") as f: rca=json.load(f)
     # Detection rate: attacks correctly detected / total real attacks
-    total_attacks=sum(1 for r in scored if r.get("ground_truth","attack")!="normal" and r.get("is_anomaly","True")!="False")
-    detected=sum(1 for r in scored if float(r.get("anomaly_score",0))>=0.4 and r.get("is_anomaly","True")!="False")
-    false_pos=sum(1 for r in scored if float(r.get("anomaly_score",0))>=0.4 and r.get("is_anomaly","False")=="False")
+    def _is_anomaly(r):
+        v = r.get("is_anomaly", "True")
+        return str(v).strip() not in ("0", "False", "false")
+    total_attacks=sum(1 for r in scored if r.get("ground_truth","attack")!="normal" and _is_anomaly(r))
+    detected=sum(1 for r in scored if float(r.get("anomaly_score",0))>=0.4 and _is_anomaly(r))
+    false_pos=sum(1 for r in scored if float(r.get("anomaly_score",0))>=0.4 and not _is_anomaly(r))
     detection_rate=round((detected/total_attacks*100) if total_attacks>0 else 0)
     chart_data=get_chart_data(baseline)
     heatmap_data=get_heatmap_data(baseline)
@@ -255,13 +271,17 @@ class Handler(BaseHTTPRequestHandler):
         length=int(self.headers.get("Content-Length",0))
         body=json.loads(self.rfile.read(length)) if length else {}
         if self.path=="/api/simulate":
-            if not sim_state["running"]:
+            with _sim_lock:
+                already_running = sim_state["running"]
+            if not already_running:
                 threading.Thread(target=run_simulation,args=(body.get("scenario","credential"),),daemon=True).start()
             self.send_json({"ok":True})
         elif self.path=="/api/reset":
             reset_sim_state(); self.send_json({"ok":True})
         elif self.path=="/api/refresh":
-            if not refresh_state["running"]:
+            with _refresh_lock:
+                already_running = refresh_state["running"]
+            if not already_running:
                 threading.Thread(target=run_pipeline,daemon=True).start()
             self.send_json({"ok":True})
         elif self.path=="/api/inject":
@@ -278,8 +298,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok":True,"ack_state":_ack_state})
     def do_GET(self):
         if self.path=="/api/data": self.send_json(get_data())
-        elif self.path=="/api/sim_state": self.send_json(sim_state)
-        elif self.path=="/api/refresh_status": self.send_json(refresh_state)
+        elif self.path=="/api/sim_state":
+            with _sim_lock:
+                self.send_json(dict(sim_state))
+        elif self.path=="/api/refresh_status":
+            with _refresh_lock:
+                self.send_json(dict(refresh_state))
         elif self.path in ("/","/index.html"):
             body=HTML.encode(); self.send_response(200)
             self.send_header("Content-Type","text/html; charset=utf-8")

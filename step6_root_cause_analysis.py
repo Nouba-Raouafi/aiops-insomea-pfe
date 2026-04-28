@@ -8,9 +8,12 @@ import sys, pandas as pd
 import json
 import os
 from datetime import datetime
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 
-os.makedirs("data", exist_ok=True)
+BASE_DIR = Path(__file__).parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
 
 ATTACK_PATTERNS = {
     "credential_theft": {
@@ -144,8 +147,8 @@ if __name__ == "__main__":
     print("Running Root Cause Analysis engine (v2)...")
     print("-" * 60)
 
-    results  = pd.read_csv("data/scored_results.csv")
-    features = pd.read_csv("data/features.csv")
+    results  = pd.read_csv(DATA_DIR / "scored_results.csv")
+    features = pd.read_csv(DATA_DIR / "features.csv")
     alerts   = results[results["anomaly_score"] >= 0.4]
 
     rca_results = []
@@ -188,10 +191,10 @@ if __name__ == "__main__":
     report_text = "\n".join(lines)
     print(report_text)
 
-    with open("data/rca_report.txt", "w", encoding="utf-8") as f:
+    with open(DATA_DIR / "rca_report.txt", "w", encoding="utf-8") as f:
         f.write(report_text)
 
-    with open("data/rca_report.json", "w", encoding="utf-8") as f:
+    with open(DATA_DIR / "rca_report.json", "w", encoding="utf-8") as f:
         json.dump(rca_results, f, indent=2, default=str)
 
     print("\nStep 6 complete.")

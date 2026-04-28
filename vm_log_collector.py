@@ -1,5 +1,6 @@
 import subprocess
 import json
+import os
 import time
 import datetime
 import pandas as pd
@@ -8,10 +9,18 @@ from pathlib import Path
 import joblib
 
 # ─── CONFIGURATION ────────────────────────────────────────────────────────────
-VM_IP      = "192.168.56.101"
-VM_USER    = "Administrator"
-VM_PASS    = "AIOps2024!"
-OUTPUT_DIR = Path("./vm_logs")
+# Credentials must be set as environment variables before running:
+#   export VM_IP=192.168.56.101
+#   export VM_USER=Administrator
+#   export VM_PASS=<your_password>
+VM_IP   = os.environ.get("VM_IP",   "192.168.56.101")
+VM_USER = os.environ.get("VM_USER", "Administrator")
+try:
+    VM_PASS = os.environ["VM_PASS"]
+except KeyError:
+    raise RuntimeError("VM_PASS environment variable is not set. Run: export VM_PASS=<password>")
+
+OUTPUT_DIR = Path(__file__).parent / "vm_logs"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 # Baseline normale par user (pour calculer les ratios)
@@ -29,15 +38,17 @@ USER_BASELINE = {
 }
 
 # ─── COLLECTE LOGS DEPUIS LA VM ───────────────────────────────────────────────
-def collect_windows_events(event_id: int, max_events: int = 100) -> list:
-    """Collecte les événements Windows depuis la VM via PowerShell remoting."""
+def _collect_events(log_name: str, event_id: int, max_events: int = 100) -> list:
+    """Collecte les événements Windows depuis la VM via PowerShell remoting.
+    VM_PASS is read from the environment variable — never interpolated into the script.
+    """
     ps_script = f"""
-    $password = ConvertTo-SecureString '{VM_PASS}' -AsPlainText -Force
+    $password = ConvertTo-SecureString $env:VM_PASS -AsPlainText -Force
     $cred = New-Object System.Management.Automation.PSCredential('{VM_USER}', $password)
     $session = New-PSSession -ComputerName {VM_IP} -Credential $cred
 
     Invoke-Command -Session $session -ScriptBlock {{
-        Get-WinEvent -FilterHashtable @{{LogName='Security'; Id={event_id}}} `
+        Get-WinEvent -FilterHashtable @{{LogName='{log_name}'; Id={event_id}}} `
         -MaxEvents {max_events} -ErrorAction SilentlyContinue |
         Select-Object TimeCreated, Id, Message |
         ConvertTo-Json -Depth 3
@@ -55,34 +66,14 @@ def collect_windows_events(event_id: int, max_events: int = 100) -> list:
         return raw if isinstance(raw, list) else [raw]
     except json.JSONDecodeError:
         return []
+
+
+def collect_windows_events(event_id: int, max_events: int = 100) -> list:
+    return _collect_events("Security", event_id, max_events)
 
 
 def collect_sysmon_events(event_id: int, max_events: int = 100) -> list:
-    """Collecte les événements Sysmon depuis la VM."""
-    ps_script = f"""
-    $password = ConvertTo-SecureString '{VM_PASS}' -AsPlainText -Force
-    $cred = New-Object System.Management.Automation.PSCredential('{VM_USER}', $password)
-    $session = New-PSSession -ComputerName {VM_IP} -Credential $cred
-
-    Invoke-Command -Session $session -ScriptBlock {{
-        Get-WinEvent -FilterHashtable @{{LogName='Microsoft-Windows-Sysmon/Operational'; Id={event_id}}} `
-        -MaxEvents {max_events} -ErrorAction SilentlyContinue |
-        Select-Object TimeCreated, Id, Message |
-        ConvertTo-Json -Depth 3
-    }}
-    Remove-PSSession $session
-    """
-    result = subprocess.run(
-        ["powershell", "-Command", ps_script],
-        capture_output=True, text=True, timeout=60
-    )
-    if result.returncode != 0 or not result.stdout.strip():
-        return []
-    try:
-        raw = json.loads(result.stdout)
-        return raw if isinstance(raw, list) else [raw]
-    except json.JSONDecodeError:
-        return []
+    return _collect_events("Microsoft-Windows-Sysmon/Operational", event_id, max_events)
 
 
 # ─── MAPPING WINDOWS EVENTS → 15 FEATURES ISOLATION FOREST ───────────────────
@@ -124,22 +115,28 @@ def extract_features(user: str = "Administrator") -> dict:
             break
 
     # ── 7. new_device ───────────────────────────────────────────────────────
+    # Flag if NO known device appears in any login message
     new_device = 0
-    for ev in login_events:
-        msg = str(ev.get("Message", ""))
-        for device in baseline["known_devices"]:
-            if device.upper() not in msg.upper():
-                new_device = 1
-                break
+    if login_events:
+        known_devices = baseline["known_devices"]
+        if not any(
+            dev.upper() in str(ev.get("Message", "")).upper()
+            for ev in login_events
+            for dev in known_devices
+        ):
+            new_device = 1
 
     # ── 8. unknown_ip ───────────────────────────────────────────────────────
+    # Flag if NO known IP appears in any login message
     unknown_ip = 0
-    for ev in login_events:
-        msg = str(ev.get("Message", ""))
-        for known_ip in baseline["known_ips"]:
-            if known_ip not in msg:
-                unknown_ip = 1
-                break
+    if login_events:
+        known_ips = baseline["known_ips"]
+        if not any(
+            ip in str(ev.get("Message", ""))
+            for ev in login_events
+            for ip in known_ips
+        ):
+            unknown_ip = 1
 
     # ── 9. new_country ──────────────────────────────────────────────────────
     new_country = unknown_ip
@@ -209,18 +206,35 @@ FEATURE_COLS = [
     "simultaneous_ip", "privilege_change", "new_domain_group", "malicious_process"
 ]
 
+MODEL_PATH = Path(__file__).parent / "models" / "aiops_agent.pkl"
+_model_bundle = None  # loaded once on first call
+
+def _get_model_bundle():
+    global _model_bundle
+    if _model_bundle is None:
+        bundle = joblib.load(MODEL_PATH)
+        # Support both old (raw model) and new (dict bundle) formats
+        if isinstance(bundle, dict):
+            _model_bundle = bundle
+        else:
+            _model_bundle = {"model": bundle, "score_min": -0.5, "score_max": 0.0}
+    return _model_bundle
+
+
 def score_with_isolation_forest(features: dict) -> float:
     """Passe les features dans ton Isolation Forest existant."""
     try:
-        model=joblib.load("models/aiops_agent.pkl") 
-            
+        bundle     = _get_model_bundle()
+        model      = bundle["model"]
+        score_min  = bundle["score_min"]
+        score_max  = bundle["score_max"]
 
-        df = pd.DataFrame([features])[FEATURE_COLS]
-
-        raw_score  = model.score_samples(df.values)[0]
-        normalized = 1 - (raw_score - (-0.5)) / (0 - (-0.5))
-        normalized = float(np.clip(normalized, 0, 1))
-
+        df        = pd.DataFrame([features])[FEATURE_COLS]
+        raw_score = model.score_samples(df.values)[0]
+        normalized = float(np.clip(
+            1 - (raw_score - score_min) / (score_max - score_min + 1e-9),
+            0, 1
+        ))
         return round(normalized, 3)
 
     except FileNotFoundError:

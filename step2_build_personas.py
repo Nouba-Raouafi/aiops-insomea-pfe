@@ -7,13 +7,16 @@ Nouba — ESPRIT / Insomea PFE 2026
 import sys, pandas as pd
 import numpy as np
 import os
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 
-os.makedirs("data", exist_ok=True)
+BASE_DIR = Path(__file__).parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
 
 if __name__ == "__main__":
     print("Loading 30-day baseline...")
-    df = pd.read_csv("data/baseline_30days.csv")
+    df = pd.read_csv(DATA_DIR / "baseline_30days.csv")
     print(f"  Loaded {len(df)} baseline events for {df['user'].nunique()} users")
 
     print("\nComputing user personas...")
@@ -79,7 +82,7 @@ if __name__ == "__main__":
         })
 
     personas_df = pd.DataFrame(personas)
-    personas_df.to_csv("data/personas.csv", index=False)
+    personas_df.to_csv(DATA_DIR / "personas.csv", index=False)
 
     print("\n── User Personas ──────────────────────────────────────────────────")
     print(f"{'User':<28} {'Hr':>5} {'Country':<10} {'Auth':<8} {'IPs':>5} {'Workstation':<15}")

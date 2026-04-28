@@ -7,9 +7,12 @@ Nouba — ESPRIT / Insomea PFE 2026
 import sys, pandas as pd
 import numpy as np
 import os
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 
-os.makedirs("data", exist_ok=True)
+BASE_DIR = Path(__file__).parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
 
 def compute_features(live_df, personas_df):
     persona_map = personas_df.set_index("user").to_dict("index")
@@ -37,7 +40,8 @@ def compute_features(live_df, personas_df):
         auth_downgrade     = int(event["auth_method"] != p["top_auth"])
         weekend_anomaly    = int(event["is_weekend"] and p["weekend_rate"] < 0.05)
         login_volume_ratio = event["resources_accessed"] / max(p["avg_resources"], 1)
-        lateral_movement   = event["resources_accessed"] / max(p["avg_resources"], 1)
+        # z-score of resource access: how many std deviations above baseline
+        lateral_movement   = (event["resources_accessed"] - p["avg_resources"]) / max(std_r, 0.1)
         failed_login_ratio = event["failed_logins"] / max(p["avg_failed_logins"], 0.1)
         new_device         = int(event["workstation"] not in known_ws)
 
@@ -84,12 +88,12 @@ def compute_features(live_df, personas_df):
 
 if __name__ == "__main__":
     print("Loading live events and personas...")
-    live     = pd.read_csv("data/live_events.csv")
-    personas = pd.read_csv("data/personas.csv")
+    live     = pd.read_csv(DATA_DIR / "live_events.csv")
+    personas = pd.read_csv(DATA_DIR / "personas.csv")
 
     print("Computing 15 deviation signals for each event...\n")
     features = compute_features(live, personas)
-    features.to_csv("data/features.csv", index=False)
+    features.to_csv(DATA_DIR / "features.csv", index=False)
 
     print("── Feature Matrix (15 signals) ─────────────────────────────────────────────────────────")
     print(f"{'Scenario':<22} {'HrZ':>5} {'NewC':>5} {'AuthD':>5} {'Wknd':>5} {'Dev':>5} "

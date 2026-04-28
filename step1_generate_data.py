@@ -9,11 +9,14 @@ import sys, pandas as pd
 import numpy as np
 import os, random
 from datetime import datetime, timedelta
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 
 random.seed(42)
 np.random.seed(42)
-os.makedirs("data", exist_ok=True)
+BASE_DIR = Path(__file__).parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
 
 # ─── 25 Employees ─────────────────────────────────────────────────────────────
 USERS = {
@@ -156,7 +159,7 @@ def generate_live_events():
 if __name__ == "__main__":
     print("Generating 60-day baseline (25 employees · 6 departments)...")
     baseline = generate_baseline(days=60)
-    baseline.to_csv("data/baseline_30days.csv", index=False)
+    baseline.to_csv(DATA_DIR / "baseline_30days.csv", index=False)
     print(f"  Baseline: {len(baseline)} events · {baseline['user'].nunique()} users → data/baseline_30days.csv")
     print("\n  Department breakdown:")
     for dept, cnt in baseline.groupby("department")["user"].nunique().items():
@@ -165,7 +168,7 @@ if __name__ == "__main__":
 
     print("\nGenerating 10 attack scenarios...")
     live = generate_live_events()
-    live.to_csv("data/live_events.csv", index=False)
+    live.to_csv(DATA_DIR / "live_events.csv", index=False)
     print(f"  Live events: {len(live)} saved → data/live_events.csv")
     print("\n  Scenarios:")
     for _, row in live.iterrows():

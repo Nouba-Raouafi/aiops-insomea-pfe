@@ -9,16 +9,20 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import numpy as np
 import os
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 
-os.makedirs("charts", exist_ok=True)
+BASE_DIR   = Path(__file__).parent
+DATA_DIR   = BASE_DIR / "data"
+CHARTS_DIR = BASE_DIR / "charts"
+CHARTS_DIR.mkdir(exist_ok=True)
 plt.style.use("dark_background")
 
 COLORS = {"CRITICAL":"#ef4444","HIGH":"#f97316","MEDIUM":"#eab308","LOW":"#22c55e"}
 
 if __name__ == "__main__":
-    results  = pd.read_csv("data/scored_results.csv")
-    features = pd.read_csv("data/features.csv")
+    results  = pd.read_csv(DATA_DIR / "scored_results.csv")
+    features = pd.read_csv(DATA_DIR / "features.csv")
 
     # Chart 1 — Anomaly Scores
     fig, ax = plt.subplots(figsize=(12, 5))
@@ -35,7 +39,7 @@ if __name__ == "__main__":
     ax.set_title("AIOps Platform v2 — Anomaly Scores (15 signals)", fontsize=13, fontweight="bold")
     ax.legend(loc="upper right", fontsize=9); ax.grid(axis="y", alpha=0.2, zorder=0)
     ax.set_facecolor("#0e1521"); fig.patch.set_facecolor("#070b12")
-    plt.tight_layout(); plt.savefig("charts/1_anomaly_scores.png", dpi=150, bbox_inches="tight"); plt.close()
+    plt.tight_layout(); plt.savefig(CHARTS_DIR / "1_anomaly_scores.png", dpi=150, bbox_inches="tight"); plt.close()
     print("Chart 1 saved → charts/1_anomaly_scores.png")
 
     # Chart 2 — Signal Heatmap
@@ -61,7 +65,7 @@ if __name__ == "__main__":
     plt.colorbar(im, ax=ax, label="Signal intensity (normalized)")
     ax.set_title("Signal Heatmap — 15 Signals × 5 Events", fontsize=13, fontweight="bold")
     ax.set_facecolor("#0e1521"); fig.patch.set_facecolor("#070b12")
-    plt.tight_layout(); plt.savefig("charts/2_signal_heatmap.png", dpi=150, bbox_inches="tight"); plt.close()
+    plt.tight_layout(); plt.savefig(CHARTS_DIR / "2_signal_heatmap.png", dpi=150, bbox_inches="tight"); plt.close()
     print("Chart 2 saved → charts/2_signal_heatmap.png")
 
     # Chart 3 — IP Reputation vs Score
@@ -80,7 +84,7 @@ if __name__ == "__main__":
     patches = [mpatches.Patch(color=v, label=k) for k,v in COLORS.items()]
     ax.legend(handles=patches, fontsize=9); ax.grid(alpha=0.15)
     ax.set_facecolor("#0e1521"); fig.patch.set_facecolor("#070b12")
-    plt.tight_layout(); plt.savefig("charts/3_ip_reputation.png", dpi=150, bbox_inches="tight"); plt.close()
+    plt.tight_layout(); plt.savefig(CHARTS_DIR / "3_ip_reputation.png", dpi=150, bbox_inches="tight"); plt.close()
     print("Chart 3 saved → charts/3_ip_reputation.png")
 
     # Chart 4 — Domain signals
@@ -96,7 +100,7 @@ if __name__ == "__main__":
     ax.set_title("Domain Signals — Privilege & Process Analysis", fontsize=13, fontweight="bold")
     ax.legend(fontsize=9); ax.grid(axis="y", alpha=0.2, zorder=0)
     ax.set_facecolor("#0e1521"); fig.patch.set_facecolor("#070b12")
-    plt.tight_layout(); plt.savefig("charts/4_domain_signals.png", dpi=150, bbox_inches="tight"); plt.close()
+    plt.tight_layout(); plt.savefig(CHARTS_DIR / "4_domain_signals.png", dpi=150, bbox_inches="tight"); plt.close()
     print("Chart 4 saved → charts/4_domain_signals.png")
 
     print("\nAll 4 charts saved. Step 5 complete.")

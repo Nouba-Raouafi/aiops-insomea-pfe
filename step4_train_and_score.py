@@ -7,11 +7,15 @@ Nouba — ESPRIT / Insomea PFE 2026
 import sys, pandas as pd
 import numpy as np
 import os, joblib
+from pathlib import Path
 from sklearn.ensemble import IsolationForest
 sys.stdout.reconfigure(encoding='utf-8')
 
-os.makedirs("models", exist_ok=True)
-os.makedirs("data", exist_ok=True)
+BASE_DIR   = Path(__file__).parent
+DATA_DIR   = BASE_DIR / "data"
+MODELS_DIR = BASE_DIR / "models"
+DATA_DIR.mkdir(exist_ok=True)
+MODELS_DIR.mkdir(exist_ok=True)
 
 FEATURE_COLS = [
     # Original 8
@@ -36,9 +40,9 @@ def score_to_severity(score):
 
 if __name__ == "__main__":
     print("Loading data...")
-    baseline = pd.read_csv("data/baseline_30days.csv")
-    personas = pd.read_csv("data/personas.csv")
-    features = pd.read_csv("data/features.csv")
+    baseline = pd.read_csv(DATA_DIR / "baseline_30days.csv")
+    personas = pd.read_csv(DATA_DIR / "personas.csv")
+    features = pd.read_csv(DATA_DIR / "features.csv")
 
     print("Building training matrix from 30-day baseline...")
     from step3_feature_engineering import compute_features
@@ -54,15 +58,18 @@ if __name__ == "__main__":
         random_state=42
     )
     model.fit(X_train)
-    joblib.dump(model, "models/aiops_agent.pkl")
+    # Compute normalization range from training scores for stable single-event scoring
+    train_raw   = model.score_samples(X_train)
+    score_min   = float(train_raw.min())
+    score_max   = float(train_raw.max())
+    joblib.dump({"model": model, "score_min": score_min, "score_max": score_max}, MODELS_DIR / "aiops_agent.pkl")
     print(f"  Model trained · 200 trees · 15 signals · saved → models/aiops_agent.pkl")
 
     print("\nScoring live events...")
     X_live = features[FEATURE_COLS].fillna(0).values
     raw_scores = model.score_samples(X_live)
-    # Normalize to 0-1
-    mn, mx = raw_scores.min(), raw_scores.max()
-    norm_scores = 1 - (raw_scores - mn) / (mx - mn + 1e-9)
+    # Normalize using training-set range so single-event scores stay comparable
+    norm_scores = np.clip(1 - (raw_scores - score_min) / (score_max - score_min + 1e-9), 0, 1)
 
     results = features.copy()
     results["anomaly_score"] = np.round(norm_scores, 3)
@@ -80,9 +87,9 @@ if __name__ == "__main__":
     results["is_anomaly"]   = results["scenario"].map(lambda s: gt_map.get(s, ("unknown", False))[1])
 
     # Save
-    results.to_csv("data/scored_results.csv", index=False)
+    results.to_csv(DATA_DIR / "scored_results.csv", index=False)
     alerts = results[results["anomaly_score"] >= 0.4]
-    alerts.to_csv("data/alerts.csv", index=False)
+    alerts.to_csv(DATA_DIR / "alerts.csv", index=False)
 
     # Print results
     print("\n" + "═"*75)
